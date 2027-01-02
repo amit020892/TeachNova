@@ -1,4 +1,4 @@
-name: CI - Build and Unit Tests
+name: CI - Build, Unit Tests and Auto Merge
 
 on:
   push:
@@ -8,7 +8,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -99,3 +100,18 @@ jobs:
             echo "Documentation/bootstrap-only repository: no application code exists yet."
             echo "The CI workflow is ready and will activate when the .NET and Angular projects are added."
           fi
+
+  auto-merge:
+    name: Auto merge after successful CI
+    needs: build-and-test
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable squash auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --auto --squash
