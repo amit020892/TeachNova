@@ -25,4 +25,4 @@ TeachNova helps teachers create, edit, organize, and export curriculum-aligned t
 
 ## Documentation
 
-See [`docs/`](docs/) for requirements, architecture, database, API, security, AI integration, backlog, and CI/CD strategy.
+See [the documentation index](docs/README.md) for requirements, architecture, database, API, security, AI integration, backlog, development, and CI/CD guidance. Website messaging drafts are in [website/content](website/content/).
