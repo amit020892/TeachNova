@@ -38,7 +38,7 @@ jobs:
         id: dotnet
         shell: bash
         run: |
-          mapfile -t solutions < <(find . -maxdepth 5 -type f \\( -name '*.sln' -o -name '*.slnx' \\) -not -path './node_modules/*' | sort)
+          mapfile -t solutions < <(find . -maxdepth 5 -type f \( -name '*.sln' -o -name '*.slnx' \) -not -path './node_modules/*' | sort)
           mapfile -t projects < <(find . -maxdepth 5 -type f -name '*.csproj' -not -path './**/*Tests*/*' | sort)
           if (( ${#solutions[@]} > 0 )); then
             echo "has_dotnet=true" >> "$GITHUB_OUTPUT"
@@ -57,7 +57,7 @@ jobs:
         if: steps.dotnet.outputs.has_dotnet == 'true'
         shell: bash
         run: |
-          mapfile -t tests < <(find . -maxdepth 6 -type f \\( -name '*Tests.csproj' -o -name '*Test.csproj' \\) | sort)
+          mapfile -t tests < <(find . -maxdepth 6 -type f \( -name '*Tests.csproj' -o -name '*Test.csproj' \) | sort)
           if (( ${#tests[@]} == 0 )); then
             echo "::error::A .NET application exists but no unit-test project was found. Add a *Tests.csproj project before merging."
             exit 1
@@ -71,7 +71,7 @@ jobs:
           mapfile -t packages < <(find . -maxdepth 6 -name package.json -not -path '*/node_modules/*' -not -path '*/.angular/*' | sort)
           if (( ${#packages[@]} > 0 )); then
             echo "has_angular=true" >> "$GITHUB_OUTPUT"
-            printf '%s\\n' "${packages[@]}" > /tmp/angular-packages.txt
+            printf '%s\n' "${packages[@]}" > /tmp/angular-packages.txt
           else
             echo "has_angular=false" >> "$GITHUB_OUTPUT"
             echo "No Node/Angular package found yet; skipping frontend checks."
