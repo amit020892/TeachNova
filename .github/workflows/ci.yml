@@ -1,0 +1,101 @@
+name: CI - Build and Unit Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Restore .NET
+        id: dotnet
+        shell: bash
+        run: |
+          mapfile -t solutions < <(find . -maxdepth 5 -type f \( -name '*.sln' -o -name '*.slnx' \) -not -path './node_modules/*' | sort)
+          mapfile -t projects < <(find . -maxdepth 5 -type f -name '*.csproj' -not -path './**/*Tests*/*' | sort)
+          if (( ${#solutions[@]} > 0 )); then
+            echo "has_dotnet=true" >> "$GITHUB_OUTPUT"
+            dotnet restore "${solutions[0]}"
+            echo "solution=${solutions[0]}" >> "$GITHUB_OUTPUT"
+          elif (( ${#projects[@]} > 0 )); then
+            echo "has_dotnet=true" >> "$GITHUB_OUTPUT"
+            dotnet restore "${projects[0]}"
+            echo "solution=${projects[0]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_dotnet=false" >> "$GITHUB_OUTPUT"
+            echo "No .NET solution/project found yet; skipping .NET checks."
+          fi
+
+      - name: Run .NET unit tests
+        if: steps.dotnet.outputs.has_dotnet == 'true'
+        shell: bash
+        run: |
+          mapfile -t tests < <(find . -maxdepth 6 -type f \( -name '*Tests.csproj' -o -name '*Test.csproj' \) | sort)
+          if (( ${#tests[@]} == 0 )); then
+            echo "::error::A .NET application exists but no unit-test project was found. Add a *Tests.csproj project before merging."
+            exit 1
+          fi
+          dotnet test "${{ steps.dotnet.outputs.solution }}" --configuration Release --no-restore --logger "trx;LogFileName=dotnet-tests.trx"
+
+      - name: Find Angular applications
+        id: angular
+        shell: bash
+        run: |
+          mapfile -t packages < <(find . -maxdepth 6 -name package.json -not -path '*/node_modules/*' -not -path '*/.angular/*' | sort)
+          if (( ${#packages[@]} > 0 )); then
+            echo "has_angular=true" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "${packages[@]}" > /tmp/angular-packages.txt
+          else
+            echo "has_angular=false" >> "$GITHUB_OUTPUT"
+            echo "No Node/Angular package found yet; skipping frontend checks."
+          fi
+
+      - name: Install, test, and build Angular applications
+        if: steps.angular.outputs.has_angular == 'true'
+        shell: bash
+        run: |
+          while IFS= read -r package; do
+            app_dir="$(dirname "$package")"
+            echo "Checking frontend: $app_dir"
+            if [[ ! -f "$app_dir/package-lock.json" ]]; then
+              echo "::error::Missing package-lock.json in $app_dir. Commit the npm lockfile for reproducible CI."
+              exit 1
+            fi
+            (cd "$app_dir" && npm ci)
+            (cd "$app_dir" && npm test -- --watch=false --browsers=ChromeHeadless)
+            (cd "$app_dir" && npm run build -- --configuration production)
+          done < /tmp/angular-packages.txt
+
+      - name: Verify project checks are configured
+        shell: bash
+        run: |
+          if [[ "${{ steps.dotnet.outputs.has_dotnet }}" == "false" && "${{ steps.angular.outputs.has_angular }}" == "false" ]]; then
+            echo "Documentation/bootstrap-only repository: no application code exists yet."
+            echo "The CI workflow is ready and will activate when the .NET and Angular projects are added."
+          fi
